@@ -17,6 +17,8 @@ RUN apt-get update \
     jq \
     build-essential \
     openjdk-17-jdk \
+    python3 \
+    python-is-python3 \
     libyaml-0-2 \
     libicu74 \
     libdigest-sha-perl \

@@ -2,9 +2,22 @@
 set -euo pipefail
 
 RUNNER_DIR="/home/runner/actions-runner"
-RUNNER_VERSION="${ACTIONS_RUNNER_VERSION:-2.330.0}"
-RUNNER_SHA256="${ACTIONS_RUNNER_SHA256:-af5c33fa94f3cc33b8e97937939136a6b04197e6dadfcfb3b6e33ae1bf41e79a}"
+RUNNER_VERSION="2.334.0"
+RUNNER_SHA256="048024cd2c848eb6f14d5646d56c13a4def2ae7ee3ad12122bee960c56f3d271"
 export RUNNER_DIR RUNNER_VERSION RUNNER_SHA256
+
+cleanup_runner_session() {
+  if [ ! -d "$RUNNER_DIR" ]; then
+    return
+  fi
+
+  pkill -f "Runner.Listener" >/dev/null 2>&1 || true
+  pkill -f "Runner.Worker" >/dev/null 2>&1 || true
+
+  cd "$RUNNER_DIR"
+  rm -f .runner .credentials .credentials_rsaparams .env .path .service
+  rm -rf _diag _work/.runner_file_commands
+}
 
 bootstrap_runner() {
   if [ ! -d "$RUNNER_DIR" ]; then
@@ -14,16 +27,17 @@ bootstrap_runner() {
     sudo chown -R "$(id -u)":"$(id -g)" "$RUNNER_DIR" 2>/dev/null || true
   fi
 
-  if [ -f "$RUNNER_DIR/.runner" ]; then
-    return
-  fi
-
   if [ -z "${ACTIONS_RUNNER_URL:-}" ] || [ -z "${ACTIONS_RUNNER_TOKEN:-}" ]; then
     echo "Runner not configured. Set ACTIONS_RUNNER_URL and ACTIONS_RUNNER_TOKEN to auto-configure." >&2
     return
   fi
 
   cd "$RUNNER_DIR"
+
+  if [ -f ".runner" ] && [ -x "./config.sh" ]; then
+    ./config.sh remove --unattended --token "${ACTIONS_RUNNER_TOKEN}" >/dev/null 2>&1 || true
+  fi
+  cleanup_runner_session
 
   if [ ! -f "actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz" ]; then
     curl -fsSL -o "actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz" \
@@ -37,9 +51,7 @@ bootstrap_runner() {
   local labels_arg=""
   if [ -n "${ACTIONS_RUNNER_NAME:-}" ]; then
     name_arg="--name ${ACTIONS_RUNNER_NAME}"
-  fi
-  if [ -n "${ACTIONS_RUNNER_LABELS:-}" ]; then
-    labels_arg="--labels ${ACTIONS_RUNNER_LABELS}"
+    labels_arg="--labels ${ACTIONS_RUNNER_NAME}"
   fi
 
   ./config.sh --unattended --replace --url "${ACTIONS_RUNNER_URL}" --token "${ACTIONS_RUNNER_TOKEN}" ${name_arg} ${labels_arg}
@@ -62,11 +74,11 @@ for _ in $(seq 1 30); do
 done
 
 if [ "$(id -u)" -eq 0 ] && [ -n "${RUN_AS_USER:-}" ]; then
-  sudo -E -u "${RUN_AS_USER}" -- bash -lc "$(declare -f bootstrap_runner); bootstrap_runner" 2>/dev/null || true
+  sudo -E -u "${RUN_AS_USER}" -- bash -lc "$(declare -f cleanup_runner_session); $(declare -f bootstrap_runner); bootstrap_runner"
   exec sudo -E -u "${RUN_AS_USER}" -- "$@"
 fi
 
-bootstrap_runner 2>/dev/null || true
+bootstrap_runner
 if [ "$(id -u)" -ne 0 ]; then
   exec "$@"
 fi

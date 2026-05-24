@@ -8,7 +8,6 @@ This project builds an Ubuntu 24.04 image with Docker Engine and Docker Compose 
 export ACTIONS_RUNNER_URL=https://github.com/joandysson/christian_harp
 export ACTIONS_RUNNER_TOKEN=SEU_TOKEN_TEMPORARIO
 export ACTIONS_RUNNER_NAME=docker-self-host
-export ACTIONS_RUNNER_LABELS=docker-self-host
 docker compose up -d --build
 ```
 
@@ -35,5 +34,6 @@ To start the GitHub Actions runner after configuring it (from `/home/runner/acti
 
 - The container runs Docker-in-Docker and requires `privileged: true`.
 - The Docker data is persisted in the `ubuntu_docker_data` volume.
+- Startup reconfigures the GitHub Actions runner with `--replace` and clears the previous local runner session when `ACTIONS_RUNNER_TOKEN` is provided.
 - Default user is `runner` (passwordless sudo). Use `sudo -i` if you need root.
 - If you plan to install the GitHub Actions runner here, follow GitHub's runner setup inside the container.
